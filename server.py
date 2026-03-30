@@ -49,9 +49,12 @@ def get_authorization():
     if not DEVELOPER_TOKEN:
         raise ValueError("MICROSOFT_ADS_DEVELOPER_TOKEN not set")
 
+    account_id = ACCOUNT_ID or tokens.get("account_id")
+    customer_id = CUSTOMER_ID or tokens.get("customer_id")
+
     auth = AuthorizationData(
-        account_id=ACCOUNT_ID or tokens.get("account_id"),
-        customer_id=CUSTOMER_ID or tokens.get("customer_id"),
+        account_id=int(account_id) if account_id else None,
+        customer_id=int(customer_id) if customer_id else None,
         developer_token=DEVELOPER_TOKEN,
         authentication=OAuthDesktopMobileAuthCodeGrant(client_id=CLIENT_ID, env="production")
     )
@@ -122,13 +125,13 @@ def get_campaigns(include_deleted: bool = False) -> str:
         auth = get_authorization()
         svc = ServiceClient(service='CampaignManagementService', version=13, authorization_data=auth)
 
-        resp = svc.GetCampaignsByAccountId(AccountId=auth.account_id, CampaignType='Search')
+        resp = svc.GetCampaignsByAccountId(AccountId=auth.account_id, CampaignType='Search Shopping DynamicSearchAds Audience PerformanceMax')
 
-        if not resp or not hasattr(resp, 'Campaigns') or not resp.Campaigns or not resp.Campaigns.Campaign:
+        if not resp or not hasattr(resp, 'Campaign') or not resp.Campaign:
             return "No campaigns found."
 
         result = "Campaigns:\n\n"
-        for c in resp.Campaigns.Campaign:
+        for c in resp.Campaign:
             if not include_deleted and c.Status == 'Deleted':
                 continue
             budget = f"${c.DailyBudget:.2f}/day" if c.DailyBudget else "N/A"
@@ -189,7 +192,7 @@ def update_campaign_status(campaign_id: int, status: str) -> str:
         auth = get_authorization()
         svc = ServiceClient(service='CampaignManagementService', version=13, authorization_data=auth)
 
-        resp = svc.GetCampaignsByIds(AccountId=auth.account_id, CampaignIds={'long': [campaign_id]}, CampaignType='Search')
+        resp = svc.GetCampaignsByIds(AccountId=auth.account_id, CampaignIds={'long': [campaign_id]}, CampaignType='Search Shopping DynamicSearchAds Audience PerformanceMax')
         if not resp.Campaigns or not resp.Campaigns.Campaign:
             return f"Campaign {campaign_id} not found."
 
@@ -457,9 +460,13 @@ def submit_campaign_performance_report(
         report.Format = 'Csv'
         report.ReportName = f'Campaign Performance {datetime.now().strftime("%Y%m%d_%H%M%S")}'
         report.ReturnOnlyCompleteData = False
+        report.Aggregation = 'Daily'
 
         time = svc.factory.create('ReportTime')
         time.PredefinedTime = date_range
+        time.CustomDateRangeStart = None
+        time.CustomDateRangeEnd = None
+        time.ReportTimeZone = None
         report.Time = time
 
         scope = svc.factory.create('AccountThroughCampaignReportScope')
@@ -473,13 +480,14 @@ def submit_campaign_performance_report(
         report.Columns = cols
 
         resp = svc.SubmitGenerateReport(ReportRequest=report)
+        report_id = str(resp)
 
         # Save request ID for polling
         tokens = load_tokens()
-        tokens['last_report_id'] = resp.ReportRequestId
+        tokens['last_report_id'] = report_id
         save_tokens(tokens)
 
-        return f"Report submitted!\nRequest ID: {resp.ReportRequestId}\n\nUse poll_report_status to check when ready."
+        return f"Report submitted!\nRequest ID: {report_id}\n\nUse poll_report_status to check when ready."
     except Exception as e:
         return f"Error: {str(e)}"
 
@@ -503,9 +511,13 @@ def submit_keyword_performance_report(
         report.Format = 'Csv'
         report.ReportName = f'Keyword Performance {datetime.now().strftime("%Y%m%d_%H%M%S")}'
         report.ReturnOnlyCompleteData = False
+        report.Aggregation = 'Daily'
 
         time = svc.factory.create('ReportTime')
         time.PredefinedTime = date_range
+        time.CustomDateRangeStart = None
+        time.CustomDateRangeEnd = None
+        time.ReportTimeZone = None
         report.Time = time
 
         scope = svc.factory.create('AccountThroughAdGroupReportScope')
@@ -519,12 +531,13 @@ def submit_keyword_performance_report(
         report.Columns = cols
 
         resp = svc.SubmitGenerateReport(ReportRequest=report)
+        report_id = str(resp)
 
         tokens = load_tokens()
-        tokens['last_report_id'] = resp.ReportRequestId
+        tokens['last_report_id'] = report_id
         save_tokens(tokens)
 
-        return f"Report submitted!\nRequest ID: {resp.ReportRequestId}\n\nUse poll_report_status to check when ready."
+        return f"Report submitted!\nRequest ID: {report_id}\n\nUse poll_report_status to check when ready."
     except Exception as e:
         return f"Error: {str(e)}"
 
@@ -548,9 +561,13 @@ def submit_search_query_report(
         report.Format = 'Csv'
         report.ReportName = f'Search Query {datetime.now().strftime("%Y%m%d_%H%M%S")}'
         report.ReturnOnlyCompleteData = False
+        report.Aggregation = 'Daily'
 
         time = svc.factory.create('ReportTime')
         time.PredefinedTime = date_range
+        time.CustomDateRangeStart = None
+        time.CustomDateRangeEnd = None
+        time.ReportTimeZone = None
         report.Time = time
 
         scope = svc.factory.create('AccountThroughAdGroupReportScope')
@@ -564,12 +581,13 @@ def submit_search_query_report(
         report.Columns = cols
 
         resp = svc.SubmitGenerateReport(ReportRequest=report)
+        report_id = str(resp)
 
         tokens = load_tokens()
-        tokens['last_report_id'] = resp.ReportRequestId
+        tokens['last_report_id'] = report_id
         save_tokens(tokens)
 
-        return f"Report submitted!\nRequest ID: {resp.ReportRequestId}"
+        return f"Report submitted!\nRequest ID: {report_id}"
     except Exception as e:
         return f"Error: {str(e)}"
 
@@ -593,9 +611,13 @@ def submit_geographic_report(
         report.Format = 'Csv'
         report.ReportName = f'Geographic {datetime.now().strftime("%Y%m%d_%H%M%S")}'
         report.ReturnOnlyCompleteData = False
+        report.Aggregation = 'Daily'
 
         time = svc.factory.create('ReportTime')
         time.PredefinedTime = date_range
+        time.CustomDateRangeStart = None
+        time.CustomDateRangeEnd = None
+        time.ReportTimeZone = None
         report.Time = time
 
         scope = svc.factory.create('AccountThroughAdGroupReportScope')
@@ -609,12 +631,13 @@ def submit_geographic_report(
         report.Columns = cols
 
         resp = svc.SubmitGenerateReport(ReportRequest=report)
+        report_id = str(resp)
 
         tokens = load_tokens()
-        tokens['last_report_id'] = resp.ReportRequestId
+        tokens['last_report_id'] = report_id
         save_tokens(tokens)
 
-        return f"Report submitted!\nRequest ID: {resp.ReportRequestId}"
+        return f"Report submitted!\nRequest ID: {report_id}"
     except Exception as e:
         return f"Error: {str(e)}"
 
@@ -664,13 +687,13 @@ def get_budgets() -> str:
         svc = ServiceClient(service='CampaignManagementService', version=13, authorization_data=auth)
 
         # Get campaigns to extract budget info
-        resp = svc.GetCampaignsByAccountId(AccountId=auth.account_id, CampaignType='Search')
+        resp = svc.GetCampaignsByAccountId(AccountId=auth.account_id, CampaignType='Search Shopping DynamicSearchAds Audience PerformanceMax')
 
-        if not resp or not hasattr(resp, 'Campaigns') or not resp.Campaigns or not resp.Campaigns.Campaign:
+        if not resp or not hasattr(resp, 'Campaign') or not resp.Campaign:
             return "No campaigns found. Create a campaign first to set a budget."
 
         result = "Campaign Budgets:\n\n"
-        for c in resp.Campaigns.Campaign:
+        for c in resp.Campaign:
             budget = getattr(c, 'DailyBudget', None) or getattr(c, 'BudgetId', 'Not set')
             result += f"**{c.Name}**\n"
             result += f"  Campaign ID: {c.Id}\n"
